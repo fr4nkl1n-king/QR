@@ -2,63 +2,103 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Generador de QR</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
+    * {
+      box-sizing: border-box;
+    }
     body {
-      font-family: system-ui, sans-serif;
+      font-family: system-ui, -apple-system, sans-serif;
       background: #121212;
       color: #fff;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
+      min-height: 100dvh;
       margin: 0;
+      padding: 20px;
       gap: 16px;
     }
+    h2 {
+      margin: 0 0 4px 0;
+      text-align: center;
+    }
     input {
-      width: 340px;
-      padding: 10px 14px;
+      width: 100%;
+      max-width: 360px;
+      padding: 12px 14px;
       border-radius: 8px;
       border: 1px solid #444;
       background: #1e1e1e;
       color: #fff;
-      font-size: 14px;
+      font-size: 16px; /* Evita el zoom automático en iPhone */
+    }
+    .botones {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      max-width: 360px;
     }
     button {
-      padding: 10px 18px;
+      flex: 1;
+      min-width: 140px;
+      padding: 12px 18px;
       border: none;
       border-radius: 8px;
       background: #00e676;
       color: #000;
+      font-size: 15px;
       font-weight: bold;
       cursor: pointer;
+      touch-action: manipulation;
     }
-    button:hover { background: #00c853; }
+    button:active {
+      transform: scale(0.98);
+      background: #00c853;
+    }
     #qrcode {
       display: none;
       background: #fff;
       padding: 16px;
       border-radius: 12px;
       margin-top: 8px;
+      max-width: 100%;
+    }
+    #qrcode img, #qrcode canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
     }
   </style>
 </head>
 <body>
   <h2>Generador de QR</h2>
-  <input id="linkInput" type="text" placeholder="Pega tu enlace aquí..." />
-  <div>
+  <input id="linkInput" type="url" placeholder="Pega tu enlace aquí..." />
+  <div class="botones">
     <button onclick="generarQR()">Generar QR</button>
-    <button onclick="descargarQR()">Descargar PNG</button>
+    <button onclick="descargarQR()">Guardar PNG</button>
   </div>
   <div id="qrcode"></div>
 
   <script>
     const contenedor = document.getElementById("qrcode");
+    const input = document.getElementById("linkInput");
+
+    // Permite generar presionando "Ir" o "Enter" en el teclado del celular
+    input.addEventListener("keypress", (e) => {
+      if (e.key === "Enter") {
+        input.blur(); // Oculta el teclado en móvil
+        generarQR();
+      }
+    });
 
     function generarQR() {
-      const url = document.getElementById("linkInput").value.trim();
+      const url = input.value.trim();
       if (!url) return;
       contenedor.innerHTML = "";
       contenedor.style.display = "block";
@@ -69,13 +109,48 @@
       });
     }
 
-    function descargarQR() {
-      const img = contenedor.querySelector("img") || contenedor.querySelector("canvas");
-      if (!img) return;
-      const enlace = document.createElement("a");
-      enlace.href = img.src || img.toDataURL("image/png");
-      enlace.download = "codigo_qr.png";
-      enlace.click();
+    async function descargarQR() {
+      const canvas = contenedor.querySelector("canvas");
+      const img = contenedor.querySelector("img");
+      if (!canvas && !img) return;
+
+      // Obtener DataURL desde canvas o img
+      let dataUrl = "";
+      if (canvas) {
+        dataUrl = canvas.toDataURL("image/png");
+      } else {
+        dataUrl = img.src;
+      }
+
+      try {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const file = new File([blob], "codigo_qr.png", { type: "image/png" });
+
+        // En celulares compatibles, abre el menú nativo para guardar en fotos o compartir
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: "Código QR"
+          });
+          return;
+        }
+
+        // Descarga tradicional mediante Blob URL (funciona en PC y Android Chrome)
+        const blobUrl = URL.createObjectURL(blob);
+        const enlace = document.createElement("a");
+        enlace.href = blobUrl;
+        enlace.download = "codigo_qr.png";
+        document.body.appendChild(enlace);
+        enlace.click();
+        document.body.removeChild(enlace);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      } catch (err) {
+        // Si el usuario cancela el menú compartir, no hacer nada
+        if (err.name !== "AbortError") {
+          alert("Mantén presionada la imagen del QR para guardarla.");
+        }
+      }
     }
   </script>
 </body>

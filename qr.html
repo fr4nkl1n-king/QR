@@ -64,15 +64,16 @@
     #qrcode {
       display: none;
       background: #fff;
-      padding: 16px;
+      padding: 20px;
       border-radius: 12px;
       margin-top: 8px;
       max-width: 100%;
     }
     #qrcode img, #qrcode canvas {
       display: block;
+      width: 240px;
+      height: 240px;
       max-width: 100%;
-      height: auto;
     }
   </style>
 </head>
@@ -96,41 +97,65 @@
       }
     });
 
+    function formatearURL(texto) {
+      let url = texto.trim();
+      if (!url) return "";
+      // Agrega https:// si el usuario pegó un enlace sin protocolo
+      if (!/^https?:\/\//i.test(url)) {
+        url = "https://" + url;
+      }
+      return url;
+    }
+
     function generarQR() {
-      const url = input.value.trim();
+      const url = formatearURL(input.value);
       if (!url) return;
+
+      input.value = url;
       contenedor.innerHTML = "";
       contenedor.style.display = "block";
+
       new QRCode(contenedor, {
         text: url,
-        width: 256,
-        height: 256
+        width: 512,
+        height: 512,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.H
       });
     }
 
     function descargarQR() {
-      const canvas = contenedor.querySelector("canvas");
-      if (!canvas) {
+      const canvasOriginal = contenedor.querySelector("canvas");
+      if (!canvasOriginal) {
         alert("Primero genera un código QR.");
         return;
       }
 
-      // Convierte el canvas directamente a un archivo binario (Blob)
-      canvas.toBlob((blob) => {
+      // Crea un nuevo canvas con zona de silencio (margen blanco real) para Google Lens
+      const margen = 48;
+      const canvasConMargen = document.createElement("canvas");
+      canvasConMargen.width = canvasOriginal.width + margen * 2;
+      canvasConMargen.height = canvasOriginal.height + margen * 2;
+
+      const ctx = canvasConMargen.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvasConMargen.width, canvasConMargen.height);
+      ctx.drawImage(canvasOriginal, margen, margen);
+
+      canvasConMargen.toBlob((blob) => {
         if (!blob) return;
 
-        // Crea una URL temporal del archivo real en memoria
         const urlArchivo = URL.createObjectURL(blob);
         const enlace = document.createElement("a");
-        
+
         enlace.href = urlArchivo;
         enlace.download = `codigo_qr_${Date.now()}.png`;
         enlace.style.display = "none";
-        
+
         document.body.appendChild(enlace);
         enlace.click();
-        
-        // Limpieza después de iniciar la descarga
+
         setTimeout(() => {
           document.body.removeChild(enlace);
           URL.revokeObjectURL(urlArchivo);
